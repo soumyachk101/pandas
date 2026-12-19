@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from operator import (
     le,
     lt,
@@ -34,7 +35,6 @@ from pandas.util._decorators import (
     cache_readonly,
     set_module,
 )
-from pandas.util._exceptions import rewrite_exception
 
 from pandas.core.dtypes.cast import (
     find_common_type,
@@ -89,7 +89,10 @@ from pandas.core.indexes.timedeltas import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Hashable
+    from collections.abc import (
+        Generator,
+        Hashable,
+    )
 
     from pandas._typing import (
         Axes,
@@ -589,6 +592,22 @@ class IntervalIndex(ExtensionIndex):
     # --------------------------------------------------------------------
     # Constructors
 
+    @classmethod
+    @contextmanager
+    def _rewrite_constructor_error(cls) -> Generator[None]:
+        # GH#72949: only rewrite the class name in our own messages.
+        # User input (including a dtype or a bad tuple) may contain it too.
+        try:
+            yield
+        except (TypeError, ValueError) as err:
+            msg = str(err)
+            if msg.startswith(("IntervalArray(...)", "IntervalArray.from_tuples ")) or (
+                msg == "category, object, and string subtypes are not supported "
+                "for IntervalArray"
+            ):
+                err.args = (msg.replace("IntervalArray", cls.__name__, 1),)
+            raise
+
     def __new__(
         cls,
         data,
@@ -603,7 +622,7 @@ class IntervalIndex(ExtensionIndex):
         # GH#63388
         data, copy = cls._maybe_copy_array_input(data, copy, dtype)
 
-        with rewrite_exception("IntervalArray", cls.__name__):
+        with cls._rewrite_constructor_error():
             array = IntervalArray(
                 data,
                 closed=closed,
@@ -660,7 +679,7 @@ class IntervalIndex(ExtensionIndex):
         IntervalIndex([(0, 1], (1, 2], (2, 3]],
                       dtype='interval[int64, right]')
         """
-        with rewrite_exception("IntervalArray", cls.__name__):
+        with cls._rewrite_constructor_error():
             array = IntervalArray.from_breaks(
                 breaks, closed=closed, copy=copy, dtype=dtype
             )
@@ -732,7 +751,7 @@ class IntervalIndex(ExtensionIndex):
         IntervalIndex([(0, 1], (1, 2], (2, 3]],
                       dtype='interval[int64, right]')
         """
-        with rewrite_exception("IntervalArray", cls.__name__):
+        with cls._rewrite_constructor_error():
             array = IntervalArray.from_arrays(
                 left, right, closed, copy=copy, dtype=dtype
             )
@@ -785,7 +804,7 @@ class IntervalIndex(ExtensionIndex):
         IntervalIndex([(0, 1], (1, 2]],
                        dtype='interval[int64, right]')
         """
-        with rewrite_exception("IntervalArray", cls.__name__):
+        with cls._rewrite_constructor_error():
             arr = IntervalArray.from_tuples(data, closed=closed, copy=copy, dtype=dtype)
         return cls._simple_new(arr, name=name)
 

@@ -166,6 +166,14 @@ class ConstructorTests:
         result = constructor(**result_kwargs)
         tm.assert_index_equal(result, expected)
 
+    @pytest.mark.parametrize("dtype", ["IntervalArray", "prefixIntervalArraysuffix"])
+    def test_preserve_invalid_dtype(self, constructor, dtype):
+        # GH#72949
+        kwargs = self.get_kwargs_from_breaks([0, 1])
+        msg = f"data type [\"']{dtype}[\"'] not understood"
+        with pytest.raises(TypeError, match=msg):
+            constructor(dtype=dtype, **kwargs)
+
     def test_generic_errors(self, constructor):
         # filler input data to be used when supplying invalid kwargs
         filler = self.get_kwargs_from_breaks(range(10))
@@ -295,6 +303,14 @@ class TestFromBreaks(ConstructorTests):
         with pytest.raises(TypeError, match=msg):
             pd.IntervalIndex.from_breaks(data)
 
+    def test_preserve_invalid_date(self):
+        # GH#72949
+        value = "not supported for IntervalArray"
+        with pytest.raises(ValueError, match=value):
+            pd.IntervalIndex.from_breaks(
+                [value, "2025-01-01"], dtype="interval[datetime64[ns]]"
+            )
+
     def test_length_one(self):
         """breaks of length one produce an empty IntervalIndex"""
         breaks = [0]
@@ -351,6 +367,14 @@ class TestFromTuples(ConstructorTests):
         tuples = [(0, 1), (2, 3, 4), (5, 6)]
         with pytest.raises(ValueError, match=msg.format(t=tuples)):
             pd.IntervalIndex.from_tuples(tuples)
+
+    def test_preserve_invalid_item(self):
+        # GH#72949
+        msg = (
+            r"IntervalIndex\.from_tuples requires tuples of length 2, got IntervalArray"
+        )
+        with pytest.raises(ValueError, match=msg):
+            pd.IntervalIndex.from_tuples(["IntervalArray"])
 
     def test_na_tuples(self):
         # tuple (NA, NA) evaluates the same as NA as an element
